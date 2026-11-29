@@ -609,7 +609,7 @@
               <div>
                 <label class="form-label">Temas</label>
                 <div class="multi-tema-wrap" id="pracTemaWrap">
-                  <button type="button" class="multi-tema-btn" id="pracTemaBtn" onclick="toggleTemaDropdown('prac')">Todos los temas ▾</button>
+                  <button type="button" class="multi-tema-btn" id="pracTemaBtn" onclick="toggleTemaDropdown('prac',event)">Todos los temas ▾</button>
                   <div class="multi-tema-dropdown" id="pracTemaDropdown" style="display:none"></div>
                 </div>
               </div>
@@ -682,7 +682,7 @@
               <div>
                 <label class="form-label">Temas</label>
                 <div class="multi-tema-wrap" id="apuntesTemaWrap">
-                  <button type="button" class="multi-tema-btn" id="apuntesTemaBtn" onclick="toggleTemaDropdown('apuntes')">Todos los temas ▾</button>
+                  <button type="button" class="multi-tema-btn" id="apuntesTemaBtn" onclick="toggleTemaDropdown('apuntes',event)">Todos los temas ▾</button>
                   <div class="multi-tema-dropdown" id="apuntesTemaDropdown" style="display:none"></div>
                 </div>
               </div>
@@ -760,7 +760,7 @@
             <div>
               <label class="form-label">Temas</label>
               <div class="multi-tema-wrap" id="espTemaWrap">
-                <button type="button" class="multi-tema-btn" id="espTemaBtn" onclick="toggleTemaDropdown('esp')">Todos los temas ▾</button>
+                <button type="button" class="multi-tema-btn" id="espTemaBtn" onclick="toggleTemaDropdown('esp',event)">Todos los temas ▾</button>
                 <div class="multi-tema-dropdown" id="espTemaDropdown" style="display:none"></div>
               </div>
             </div>
@@ -2225,9 +2225,15 @@ function switchPracSubtab(sub) {
 // ── Multi-tema state ──────────────────────────────────────
 const temaSelections = { prac: new Set(), apuntes: new Set(), esp: new Set() };
 
-function toggleTemaDropdown(tab) {
-  const dd = document.getElementById(`${tab === 'prac' ? 'prac' : tab === 'apuntes' ? 'apuntes' : 'esp'}TemaDropdown`);
-  dd.style.display = dd.style.display === 'none' ? '' : 'none';
+function toggleTemaDropdown(tab, event) {
+  if (event) event.stopPropagation();
+  const dd = document.getElementById(`${tab}TemaDropdown`);
+  const isOpen = dd.style.display !== 'none';
+  // Close all dropdowns first
+  ['prac','apuntes','esp'].forEach(t => {
+    document.getElementById(`${t}TemaDropdown`).style.display = 'none';
+  });
+  if (!isOpen) dd.style.display = '';
 }
 
 // Close dropdowns when clicking outside
