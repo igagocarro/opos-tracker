@@ -2193,7 +2193,9 @@ function hasOptionReferences(opciones) {
   return opciones.some(opt =>
     /respuesta[s]?\s+[a-d]\)/i.test(opt) ||
     /opci[oó]n\s+[a-d]\)/i.test(opt) ||
-    /[a-d]\)\s+y\s+[a-d]\)/i.test(opt)
+    /[a-d]\)\s+y\s+[a-d]\)/i.test(opt) ||
+    // cualquier "a)", "b)", "c)", "d)" suelto (no precedido de letra/dígito ni "(", para no confundir con P(A), f(b)...)
+    /(^|[^\w(])[a-d]\)/i.test(opt)
   );
 }
 
@@ -2347,7 +2349,10 @@ function buildApuntesPool() {
       return ra - rb;
     });
   } else if (order === 'least') {
-    pool.sort((a,b) => (apuntesState.answers[a.id]?.total || 0) - (apuntesState.answers[b.id]?.total || 0));
+    // menos respondidas primero; empates en orden aleatorio
+    pool = pool.map(q => ({ q, n: apuntesState.answers[q.id]?.total || 0, r: Math.random() }))
+      .sort((a,b) => a.n - b.n || a.r - b.r)
+      .map(x => x.q);
   } else {
     pool = pool.slice().sort(() => Math.random() - 0.5);
   }
@@ -2506,7 +2511,10 @@ function buildEspPool() {
       return ra - rb;
     });
   } else if (order === 'least') {
-    pool.sort((a,b) => (especificaState.answers[a.id]?.total || 0) - (especificaState.answers[b.id]?.total || 0));
+    // menos respondidas primero; empates en orden aleatorio
+    pool = pool.map(q => ({ q, n: especificaState.answers[q.id]?.total || 0, r: Math.random() }))
+      .sort((a,b) => a.n - b.n || a.r - b.r)
+      .map(x => x.q);
   } else {
     pool = pool.slice().sort(() => Math.random() - 0.5);
   }
@@ -2692,11 +2700,10 @@ function buildPool() {
       return ra - rb;
     });
   } else if (order === 'least') {
-    pool.sort((a,b) => {
-      const ta = pracState.answers[a.id]?.total || 0;
-      const tb = pracState.answers[b.id]?.total || 0;
-      return ta - tb;
-    });
+    // menos respondidas primero; empates en orden aleatorio
+    pool = pool.map(q => ({ q, n: pracState.answers[q.id]?.total || 0, r: Math.random() }))
+      .sort((a,b) => a.n - b.n || a.r - b.r)
+      .map(x => x.q);
   } else {
     // random
     pool = pool.slice().sort(() => Math.random() - 0.5);
