@@ -488,6 +488,7 @@
           </div>
         </div>
         <div id="pracResultsTable"><div class="empty"><div class="empty-icon">🧠</div><div class="empty-text">Practica para ver tus resultados</div></div></div>
+<div id="m3Results"></div>
       </div>
     </div>
 
@@ -1157,6 +1158,7 @@ async function syncAll() {
       }
     });
 
+    try { const [general,specific]=await Promise.all([readMini('chatgpt_answers_general'),readMini('chatgpt_answers')]); miniData={general,specific}; miniError=''; } catch(e){miniData=null;miniError=String(e.message||e);console.warn('Mini read:',e);}
     setSyncBtn('ok');
     renderResumen();
     renderTemas();
@@ -1989,6 +1991,38 @@ function renderResumen() {
   renderPracResultsTable(currentResTab || 'bateria_ivap');
 }
 
+let miniData = null, miniError = '', m3Sort = 'topic', m3Asc = true;
+async function readMini(table) {
+  let rows=[];
+  for(let offset=0;;offset+=1000){
+    const {data,error}=await db.from(table).select('id,topic_num,correct,blank,confidence,difficulty,fecha').order('id').range(offset,offset+999);
+    if(error) throw error;
+    rows.push(...(data||[])); if(!data || data.length<1000) return rows;
+  }
+}
+function m3Topic(t,g){ const s=String(t).trim().toUpperCase(); return g?topicKeyUI('G'+s.replace(/^G/,'')):s==='15'?'15A':s; }
+function m3Weight(d){return /^(facil|fácil|easy)$/.test(String(d).toLowerCase())?.8:/^(dificil|difícil|hard|alta)$/.test(String(d).toLowerCase())?1.2:1;}
+function m3Rows(g){
+ const qs=new Map(state.questions.filter(q=>q.fuente==='apuntes'&&eligibleQuestion(q)&&(g?q.parte==='general':q.parte==='especifica')).map(q=>[String(q.id),q]));
+ const latest=new Map(), hist=new Map(), groups=new Map();
+ const get=t=>{if(!groups.has(t))groups.set(t,{topic:t,all:[],last:[],recent:[],mini:[],conf:[]});return groups.get(t);};
+ for(const a of state.practiceAnswers){const q=qs.get(String(a.question_id));if(!q||a.fuente!=='apuntes'||typeof a.correct!=='boolean')continue; const t=m3Topic(q.tema,g);if(t==='G17')continue;get(t).all.push(a);const old=latest.get(String(q.id));if(!old||Date.parse(a.answered_at)>Date.parse(old.answered_at)||(a.answered_at===old.answered_at&&Number(a.id)>Number(old.id)))latest.set(String(q.id),a);}
+ const cutoff=Date.now()-30*86400000;
+ for(const [id,a] of latest){const q=qs.get(id),r=get(m3Topic(q.tema,g)),v=[Number(a.correct),m3Weight(q.dificultad)];r.last.push(v);if(Date.parse(a.answered_at)>=cutoff)r.recent.push(v);}
+ for(const a of (miniData?.[g?'general':'specific']||[])){if(a.blank!==false||typeof a.correct!=='boolean')continue;const t=m3Topic(a.topic_num,g);if(t==='G17')continue;const r=get(t),w=m3Weight(a.difficulty);r.mini.push([Number(a.correct),w]);const c={seguro:1,dudas:.65,azar:.25}[a.confidence];if(c!==undefined)r.conf.push([a.correct?c:0,w]);}
+ for(const [t,s] of Object.entries(state.topicStatus)){if(/^G/.test(t)===g&&t!=='G17')get(m3Topic(t,g));}
+ const avg=a=>a.length?100*a.reduce((s,v)=>s+v[0]*v[1],0)/a.reduce((s,v)=>s+v[1],0):null;
+ return [...groups.values()].map(r=>{const parts=[r.last,r.mini,r.conf,r.recent],base=[.5,.3,.1,.1],scores=parts.map(avg),weights=parts.map((a,i)=>base[i]*a.length/(a.length+10)),den=weights.reduce((a,b)=>a+b,0),score=den? scores.reduce((s,v,i)=>s+(v??0)*weights[i],0)/den:null;const old=state.topicStatus[r.topic]||(!g&&r.topic==='15A'?state.topicStatus['15']:null)||null;let next=old; if(miniData&&old&&score!==null&&r.last.length+r.mini.length>=10){next=old==='weak'?(score>=83?'ok':score>=68?'review':'weak'):old==='review'?(score>=83?'ok':score<62?'weak':'review'):(score<62?'weak':score<77?'review':'ok');}return {...r,history:r.all.length?100*r.all.filter(a=>a.correct).length/r.all.length:null,tracker:scores[0],miniPct:scores[1],scores,weights:weights.map(w=>den?w/den:0),score:miniData?score:null,old,next};});
+}
+function renderM3(fuente){
+ const el=document.getElementById('m3Results');if(!el)return; if(fuente==='bateria_ivap'){el.innerHTML='';return;}
+ const g=fuente==='apuntes',rows=m3Rows(g),fmt=v=>v==null?'—':v.toFixed(1),status=s=>({ok:'🟢 ok',review:'🟡 review',weak:'🔴 weak'}[s]||'—');
+ rows.sort((a,b)=>{let x=a[m3Sort],y=b[m3Sort];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*(m3Asc?1:-1);});
+ const cols=[['topic','Tema'],['history','Hist. %'],['tracker','Tracker %'],['miniPct','Mini %'],['score','M3'],['old','Actual'],['next','Propuesto']];
+ el.innerHTML=`<div style="margin-top:16px"><b>Seguimiento M3 · consulta</b><div style="font-size:11px;color:var(--fg2);margin:6px 0">${miniError?'Minisimulacros no disponibles: M3 desactivado.':miniData?'Último intento ponderado · mínimo 10 respuestas · sin escritura':'Pendiente de sincronizar minisimulacros.'} Los datos locales pueden incluir respuestas pendientes de confirmar.</div><div style="overflow-x:auto"><table style="width:100%;font-size:11px;border-collapse:collapse;white-space:nowrap"><thead><tr>${cols.map(([k,l])=>`<th style="padding:5px;cursor:pointer" onclick="sortM3('${k}')">${l}${m3Sort===k?(m3Asc?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr style="border-top:1px solid var(--border);cursor:pointer" onclick="document.getElementById('m3detail${i}').hidden=!document.getElementById('m3detail${i}').hidden"><td style="padding:6px">${r.topic.replace(/[^A-Z0-9]/g,'')}</td><td>${fmt(r.history)}</td><td>${fmt(r.tracker)}</td><td>${miniData?fmt(r.miniPct):'—'}</td><td><b>${fmt(r.score)}</b></td><td>${status(r.old)}</td><td>${miniData?status(r.next):'—'}</td></tr><tr id="m3detail${i}" hidden><td colspan="7" style="padding:8px;color:var(--fg2);white-space:normal">Tracker: ${r.all.length} intentos, ${r.last.length} preguntas distintas. Mini: ${miniData?r.mini.length:'—'} respuestas no blancas. ${miniData?['Tracker último','Mini','Confianza','Tracker 30 días'].map((l,j)=>`${l}: ${fmt(r.scores[j])} (peso efectivo ${fmt(100*r.weights[j])}%)`).join(' · '):''}${r.last.length+r.mini.length<10?' · Evidencia insuficiente para cambiar estado.':''}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function sortM3(k){m3Asc=m3Sort===k?!m3Asc:true;m3Sort=k;renderM3(currentResTab);}
+
 let currentResTab = 'bateria_ivap';
 let resMode = 'pct'; // 'pct' | 'ratio'
 let currentDrilldown = null; // {tema, fuente} cuando estás en el detalle de un tema
@@ -2013,6 +2047,7 @@ function switchResTab(tab) {
 }
 
 function renderPracResultsTable(fuente) {
+  renderM3(fuente);
   const el = document.getElementById('pracResultsTable');
   // Para 'especifica' y 'apuntes' necesitamos mirar la parte de la pregunta,
   // porque practice_answers.fuente solo distingue bateria_ivap vs apuntes
