@@ -1,3 +1,5 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
 <title>Opos Tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,8 +107,8 @@
   .icon-btn.sync-ok { border-color: var(--green); color: var(--green); background: var(--green-dim); }
   .icon-btn.sync-err { border-color: var(--amber); color: var(--amber); background: var(--amber-dim); }
 
-  /* Nav — 4 tabs */
-  .nav { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); background: var(--surface); }
+  /* Nav — 5 tabs */
+  .nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--surface); }
   .nav-btn {
     padding: 8px 1px 7px;
     border: none; background: none; cursor: pointer;
@@ -393,6 +395,39 @@
   .move-date-option-info { font-size: 11px; color: var(--fg2); flex: 1; }
   .move-date-option-week { font-size: 10px; font-weight: 700; color: var(--fg3); background: var(--surface); border-radius: 4px; padding: 1px 6px; }
 
+
+  /* Seguimiento M3 */
+  .app-version { font-size: 10px; font-weight: 500; color: var(--fg3); letter-spacing: 0; }
+  .m3-info-btn { border: 0; background: none; color: var(--fg2); cursor: pointer; font-size: 21px; line-height: 1; padding: 3px 6px; }
+  .m3-info { margin: 10px 12px 0; padding: 10px 12px; background: var(--surface2); border-radius: 8px; color: var(--fg2); font-size: 11px; line-height: 1.65; }
+  .m3-tabs { display: grid; grid-template-columns: repeat(2, 1fr); margin: 12px; background: var(--surface2); border-radius: 8px; padding: 3px; gap: 3px; }
+  .m3-tab { border: 0; border-radius: 6px; background: none; color: var(--fg2); padding: 8px 4px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .m3-tab.active { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
+  .m3-scroll { overflow-x: auto; }
+  .m3-table { width: 100%; min-width: 332px; border-collapse: collapse; table-layout: fixed; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .m3-table col.m3-topic-col { width: 13%; }
+  .m3-table col.m3-domain-col { width: 22%; }
+  .m3-table thead { background: var(--surface2); }
+  .m3-table th { padding: 5px 2px; text-align: center; vertical-align: middle; font-weight: 600; }
+  .m3-table th.m3-group { font-size: 11px; padding-top: 9px; }
+  .m3-table th.m3-sub { font-size: 10px; color: var(--fg2); padding-bottom: 8px; }
+  .m3-table .m3-sep { border-left: 1px solid var(--border); }
+  .m3-table th button { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; line-height: 1.2; padding: 2px 0; white-space: normal; }
+  .m3-table th[aria-sort="ascending"] button, .m3-table th[aria-sort="descending"] button { color: var(--accent); }
+  .m3-table td { text-align: center; padding: 9px 3px; }
+  .m3-row { border-top: 1px solid var(--border); cursor: pointer; }
+  .m3-row:hover { background: var(--surface2); }
+  .m3-topic-btn { border: 0; background: none; font: inherit; font-weight: 650; color: var(--fg); cursor: pointer; padding: 3px 1px; }
+  .m3-domain { --domain: var(--fg3); color: var(--domain); font-weight: 700; }
+  .m3-domain.weak { --domain: var(--red); }
+  .m3-domain.review { --domain: var(--amber); }
+  .m3-domain.ok { --domain: var(--green); }
+  .m3-bar { height: 5px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin: 5px 3px 0; }
+  .m3-fill { height: 100%; background: var(--domain); border-radius: 99px; }
+  .m3-table td.m3-detail { text-align: left; padding: 12px; background: var(--surface2); line-height: 1.6; color: var(--fg2); }
+  .m3-detail strong { color: var(--fg); }
+  .m3-notice { padding: 10px 12px; color: var(--fg2); font-size: 11px; line-height: 1.5; }
+
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 
@@ -410,7 +445,7 @@
   <div class="header">
     <div class="header-title">
       <div class="header-logo">O</div>
-      Opos Tracker
+      Opos Tracker <span class="app-version">v2.4</span>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="Cambiar tema">☀</button>
@@ -420,7 +455,8 @@
 
   <!-- Nav (5 tabs) -->
   <nav class="nav">
-    <button class="nav-btn active" data-view="resumen"><span class="nav-icon">📑</span>Resumen</button>
+    <button class="nav-btn active" data-view="seguimiento"><span class="nav-icon">📊</span>Seguimiento</button>
+    <button class="nav-btn" data-view="resumen"><span class="nav-icon">📑</span>Resumen</button>
     <button class="nav-btn" data-view="semana"><span class="nav-icon">📅</span>Semana</button>
     <button class="nav-btn" data-view="temas"><span class="nav-icon">📚</span>Temas</button>
     <button class="nav-btn" data-view="practicar"><span class="nav-icon">🧠</span>Practicar</button>
@@ -429,8 +465,29 @@
   <!-- Main -->
   <main class="main" id="main">
 
+    <!-- SEGUIMIENTO -->
+    <div class="view active" id="view-seguimiento">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Seguimiento</span>
+          <button type="button" class="m3-info-btn" id="m3InfoBtn" aria-label="Información sobre el modelo M3" aria-controls="m3Info" aria-expanded="false">ⓘ</button>
+        </div>
+        <div class="m3-info" id="m3Info" hidden>
+          <strong>Modelo M3</strong><br>
+          Tracker: último intento (50 %) y últimos 30 días (10 %).<br>
+          Minisimulacros: aciertos (30 %) y acierto ajustado por seguridad (10 %).<br>
+          Pesos ajustados por dificultad y número de respuestas.
+        </div>
+        <div class="m3-tabs" role="group" aria-label="Parte de la oposición">
+          <button type="button" class="m3-tab active" data-m3-part="general" aria-pressed="true">General</button>
+          <button type="button" class="m3-tab" data-m3-part="specific" aria-pressed="false">Específica</button>
+        </div>
+        <div id="m3Results" aria-live="polite"></div>
+      </div>
+    </div>
+
     <!-- RESUMEN -->
-    <div class="view active" id="view-resumen">
+    <div class="view" id="view-resumen">
       <div class="card">
         <div class="card-header">
           <span class="card-title">Progreso global</span>
@@ -488,7 +545,6 @@
           </div>
         </div>
         <div id="pracResultsTable"><div class="empty"><div class="empty-icon">🧠</div><div class="empty-text">Practica para ver tus resultados</div></div></div>
-<div id="m3Results"></div>
       </div>
     </div>
 
@@ -1232,6 +1288,7 @@ function switchView(id) {
   if (id === 'semana') renderWeek();
   if (id === 'temas') renderTemas();
   if (id === 'resumen') { syncAll(); renderResumen(); }
+  if (id === 'seguimiento') { renderM3(); syncAll(); }
   if (id === 'practicar') renderPracSetup();
 }
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
@@ -1989,9 +2046,11 @@ function renderResumen() {
 
   // Tabla de resultados de práctica
   renderPracResultsTable(currentResTab || 'bateria_ivap');
+  renderM3();
 }
 
-let miniData = null, miniError = '', m3Sort = 'topic', m3Asc = true;
+let miniData = null, miniError = '', m3Sort = 'topic', m3Asc = true, m3Part = 'general';
+const m3Expanded = new Set();
 async function readMini(table) {
   let rows=[];
   for(let offset=0;;offset+=1000){
@@ -2014,14 +2073,53 @@ function m3Rows(g){
  const avg=a=>a.length?100*a.reduce((s,v)=>s+v[0]*v[1],0)/a.reduce((s,v)=>s+v[1],0):null;
  return [...groups.values()].map(r=>{const parts=[r.last,r.mini,r.conf,r.recent],base=[.5,.3,.1,.1],scores=parts.map(avg),weights=parts.map((a,i)=>base[i]*a.length/(a.length+10)),den=weights.reduce((a,b)=>a+b,0),score=den? scores.reduce((s,v,i)=>s+(v??0)*weights[i],0)/den:null;const old=state.topicStatus[r.topic]||(!g&&r.topic==='15A'?state.topicStatus['15']:null)||null;let next=old; if(miniData&&old&&score!==null&&r.last.length+r.mini.length>=10){next=old==='weak'?(score>=83?'ok':score>=68?'review':'weak'):old==='review'?(score>=83?'ok':score<62?'weak':'review'):(score<62?'weak':score<77?'review':'ok');}return {...r,history:r.all.length?100*r.all.filter(a=>a.correct).length/r.all.length:null,tracker:scores[0],miniPct:scores[1],scores,weights:weights.map(w=>den?w/den:0),score:miniData?score:null,old,next};});
 }
-function renderM3(fuente){
- const el=document.getElementById('m3Results');if(!el)return; if(fuente==='bateria_ivap'){el.innerHTML='';return;}
- const g=fuente==='apuntes',rows=m3Rows(g),fmt=v=>v==null?'—':v.toFixed(1),status=s=>({ok:'🟢 ok',review:'🟡 review',weak:'🔴 weak'}[s]||'—');
- rows.sort((a,b)=>{let x=a[m3Sort],y=b[m3Sort];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*(m3Asc?1:-1);});
- const cols=[['topic','Tema'],['history','Hist. %'],['tracker','Tracker %'],['miniPct','Mini %'],['score','M3'],['old','Actual'],['next','Propuesto']];
- el.innerHTML=`<div style="margin-top:16px"><b>Seguimiento M3 · consulta</b><div style="font-size:11px;color:var(--fg2);margin:6px 0">${miniError?'Minisimulacros no disponibles: M3 desactivado.':miniData?'Último intento ponderado · mínimo 10 respuestas · sin escritura':'Pendiente de sincronizar minisimulacros.'} Los datos locales pueden incluir respuestas pendientes de confirmar.</div><div style="overflow-x:auto"><table style="width:100%;font-size:11px;border-collapse:collapse;white-space:nowrap"><thead><tr>${cols.map(([k,l])=>`<th style="padding:5px;cursor:pointer" onclick="sortM3('${k}')">${l}${m3Sort===k?(m3Asc?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr style="border-top:1px solid var(--border);cursor:pointer" onclick="document.getElementById('m3detail${i}').hidden=!document.getElementById('m3detail${i}').hidden"><td style="padding:6px">${r.topic.replace(/[^A-Z0-9]/g,'')}</td><td>${fmt(r.history)}</td><td>${fmt(r.tracker)}</td><td>${miniData?fmt(r.miniPct):'—'}</td><td><b>${fmt(r.score)}</b></td><td>${status(r.old)}</td><td>${miniData?status(r.next):'—'}</td></tr><tr id="m3detail${i}" hidden><td colspan="7" style="padding:8px;color:var(--fg2);white-space:normal">Tracker: ${r.all.length} intentos, ${r.last.length} preguntas distintas. Mini: ${miniData?r.mini.length:'—'} respuestas no blancas. ${miniData?['Tracker último','Mini','Confianza','Tracker 30 días'].map((l,j)=>`${l}: ${fmt(r.scores[j])} (peso efectivo ${fmt(100*r.weights[j])}%)`).join(' · '):''}${r.last.length+r.mini.length<10?' · Evidencia insuficiente para cambiar estado.':''}</td></tr>`).join('')}</tbody></table></div></div>`;
+function m3TopicName(topic, general) {
+  if (!general && topic === '15A') return 'Análisis de correspondencias';
+  if (!general && topic === '15B') return 'Análisis discriminante';
+  return (general ? TEMAS_GENERAL : TEMAS).find(t => String(t.t) === topic)?.nombre || 'Tema ' + topic;
 }
-function sortM3(k){m3Asc=m3Sort===k?!m3Asc:true;m3Sort=k;renderM3(currentResTab);}
+function m3Escape(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function renderM3(){
+  const el=document.getElementById('m3Results'); if(!el)return;
+  const g=m3Part==='general';
+  const rows=m3Rows(g).map(r=>({...r,recentPct:r.scores[3],adjusted:r.scores[2]}));
+  const fmt=v=>v==null?'—':v.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const pct=v=>v==null?'—':fmt(v)+'%';
+  const rank={weak:0,review:1,ok:2};
+  const valid=s=>Object.prototype.hasOwnProperty.call(rank,s);
+  rows.sort((a,b)=>{const x=a[m3Sort],y=b[m3Sort];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}))*(m3Asc?1:-1);});
+  const head=(key,label,extra='',attrs='')=>`<th class="${extra}" ${attrs} aria-sort="${m3Sort===key?(m3Asc?'ascending':'descending'):'none'}"><button type="button" data-m3-sort="${key}">${label}${m3Sort===key?(m3Asc?' ↑':' ↓'):''}</button></th>`;
+  const notice=miniError?'Minisimulacros no disponibles. Dominio sin calcular; vuelve a sincronizar.':!miniData?'Pendiente de sincronizar los minisimulacros.':'';
+  const htmlRows=rows.map((r,i)=>{
+    const key=m3Part+':'+r.topic, open=m3Expanded.has(key), topic=m3Escape(r.topic);
+    const known=valid(r.old)&&valid(r.next)&&r.score!=null;
+    const arrow=known?(rank[r.next]>rank[r.old]?'↑':rank[r.next]<rank[r.old]?'↓':'='):'—';
+    const color=known?r.next:'';
+    const tooltip=known?`${r.next} · respecto al estado guardado (${r.old})`:'Sin referencia o puntuación disponible';
+    const domain=r.score==null?'—':`${fmt(r.score)} (${arrow})`;
+    const bar=r.score==null?'':`<div class="m3-bar" role="progressbar" aria-label="Dominio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.score.toFixed(2)}"><div class="m3-fill" style="width:${Math.max(0,Math.min(100,r.score))}%"></div></div>`;
+    const labels=['Tracker · último','Minis. · aciertos','Minis. · acierto ajustado','Tracker · reciente'];
+    const counts=[r.last.length,r.mini.length,r.conf.length,r.recent.length];
+    const detail=labels.map((l,j)=>`${l}: ${pct(r.scores[j])} · n=${counts[j]} · peso ${pct(100*r.weights[j])}`).filter((_,j)=>miniData||j===0||j===3).join('<br>');
+    return `<tr class="m3-row" data-m3-row="${i}"><td><button class="m3-topic-btn" type="button" aria-expanded="${open}" aria-controls="m3detail${i}">${topic}</button></td><td class="m3-sep">${pct(r.tracker)}</td><td>${pct(r.recentPct)}</td><td class="m3-sep">${miniData?pct(r.miniPct):'—'}</td><td>${miniData?pct(r.adjusted):'—'}</td><td class="m3-sep m3-domain ${color}" title="${m3Escape(tooltip)}">${domain}${bar}</td></tr><tr id="m3detail${i}" ${open?'':'hidden'}><td class="m3-detail" colspan="6"><strong>${topic} · ${m3Escape(m3TopicName(r.topic,g))}</strong><br>${detail}<br>Tracker: ${r.all.length} intentos · ${r.last.length} preguntas distintas.<br>Minisimulacros: ${miniData?r.mini.length:'—'} respuestas no blancas.${miniData?`<br>Estado guardado: ${m3Escape(r.old||'sin marcar')} · calculado: ${m3Escape(r.next||'sin marcar')}.`:''}${r.last.length+r.mini.length<10?'<br>Evidencia insuficiente para cambiar de estado.':''}</td></tr>`;
+  }).join('');
+  el.innerHTML=(notice?`<div class="m3-notice">${notice}</div>`:'')+(!rows.length?'<div class="m3-notice">Sin datos para esta parte.</div>':`<div class="m3-scroll"><table class="m3-table" aria-label="Seguimiento de dominio"><colgroup><col class="m3-topic-col"><col><col><col><col><col class="m3-domain-col"></colgroup><thead><tr>${head('topic','Tema','','rowspan="2" scope="col"')}<th colspan="2" scope="colgroup" class="m3-group m3-sep">Tracker</th><th colspan="2" scope="colgroup" class="m3-group m3-sep">Minisimulacros</th>${head('score','Dominio','m3-sep','rowspan="2" scope="col"')}</tr><tr>${head('tracker','Último','m3-sub m3-sep','scope="col"')}${head('recentPct','Reciente','m3-sub','scope="col"')}${head('miniPct','Aciertos','m3-sub m3-sep','scope="col"')}${head('adjusted','Acierto<br>ajustado','m3-sub','scope="col"')}</tr></thead><tbody>${htmlRows}</tbody></table></div>`);
+  el.querySelectorAll('[data-m3-sort]').forEach(btn=>btn.addEventListener('click',()=>sortM3(btn.dataset.m3Sort)));
+  el.querySelectorAll('[data-m3-row]').forEach(tr=>tr.addEventListener('click',()=>{
+    const i=Number(tr.dataset.m3Row),key=m3Part+':'+rows[i].topic,detail=document.getElementById('m3detail'+i),btn=tr.querySelector('button');
+    detail.hidden=!detail.hidden; btn.setAttribute('aria-expanded',String(!detail.hidden));
+    if(detail.hidden)m3Expanded.delete(key);else m3Expanded.add(key);
+  }));
+}
+function sortM3(k){m3Asc=m3Sort===k?!m3Asc:true;m3Sort=k;renderM3();}
+document.querySelectorAll('[data-m3-part]').forEach(btn=>btn.addEventListener('click',()=>{
+  m3Part=btn.dataset.m3Part;
+  document.querySelectorAll('[data-m3-part]').forEach(b=>{const on=b.dataset.m3Part===m3Part;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  renderM3();
+}));
+document.getElementById('m3InfoBtn').addEventListener('click',()=>{
+  const info=document.getElementById('m3Info'),btn=document.getElementById('m3InfoBtn');info.hidden=!info.hidden;btn.setAttribute('aria-expanded',String(!info.hidden));
+});
 
 let currentResTab = 'bateria_ivap';
 let resMode = 'pct'; // 'pct' | 'ratio'
@@ -2047,7 +2145,6 @@ function switchResTab(tab) {
 }
 
 function renderPracResultsTable(fuente) {
-  renderM3(fuente);
   const el = document.getElementById('pracResultsTable');
   // Para 'especifica' y 'apuntes' necesitamos mirar la parte de la pregunta,
   // porque practice_answers.fuente solo distingue bateria_ivap vs apuntes
