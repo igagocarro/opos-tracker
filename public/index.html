@@ -1033,6 +1033,14 @@ const WEEK_PLAN = [
 // topicStatus keys: numeric 1-58 para específica, "G01"-"G27" para general
 let state = { topicStatus:{}, sessions:{}, tests:[], planSessions:[], questions:[], practiceAnswers:[] };
 
+// General: claves de dos dígitos en UI, sin cero inicial en Supabase.
+function topicKeyUI(topicNum) {
+  return String(topicNum).replace(/^G(\d+)$/i, (_, n) => 'G' + String(Number(n)).padStart(2, '0'));
+}
+function topicKeyDB(topicNum) {
+  return String(topicNum).replace(/^G(\d+)$/i, (_, n) => 'G' + Number(n));
+}
+
 /* ─── SUPABASE SYNC ─────────────────────────────────── */
 async function syncAll() {
   if (!supabaseReady) return;
@@ -1073,7 +1081,12 @@ async function syncAll() {
     }
 
     state.topicStatus = {};
-    if (statuses) statuses.forEach(r => { state.topicStatus[r.topic_num] = r.status; });
+    if (statuses) statuses.forEach(r => {
+      const key = topicKeyUI(r.topic_num);
+      if (!(key in state.topicStatus) || String(r.topic_num) === topicKeyDB(r.topic_num)) {
+        state.topicStatus[key] = r.status;
+      }
+    });
 
     state.sessions = {};
     if (sessions) sessions.forEach(r => { state.sessions[r.session_key] = r.status; });
@@ -1142,9 +1155,9 @@ async function saveTopicStatus(topicNum, status) {
   if (!supabaseReady) return;
   try {
     if (status) {
-      await db.from('topic_status').upsert({topic_num: String(topicNum), status, updated_at: new Date().toISOString()});
+      await db.from('topic_status').upsert({topic_num: topicKeyDB(topicNum), status, updated_at: new Date().toISOString()});
     } else {
-      await db.from('topic_status').delete().eq('topic_num', String(topicNum));
+      await db.from('topic_status').delete().eq('topic_num', topicKeyDB(topicNum));
     }
   } catch(e) { console.warn('Sync error:', e); }
 }
