@@ -525,7 +525,7 @@
             <span class="card-title" id="temasCardTitle">58 temas · Parte específica</span>
             <div style="display:flex;gap:4px">
               <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterAll">Todos</button>
-              <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterWeak">❌ Flojos</button>
+              <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterWeak">❌ Flojos</button><button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterUnmarked">⬜ Sin marcar</button>
             </div>
           </div>
           <div id="temasList"></div>
@@ -539,7 +539,7 @@
             <span class="card-title">26 temas · Parte general</span>
             <div style="display:flex;gap:4px">
               <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterAllGen">Todos</button>
-              <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterWeakGen">❌ Flojos</button>
+              <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterWeakGen">❌ Flojos</button><button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" id="filterUnmarkedGen">⬜ Sin marcar</button>
             </div>
           </div>
           <div id="temasListGen"></div>
@@ -885,7 +885,8 @@ function initSupabase() {
     syncAll();
   } catch(e) {
     setSyncBtn('err');
-  }
+    alert('No se pudo completar la sincronización. Se conservan los datos anteriores.');
+  } finally { syncing = false; }
 }
 
 function setSyncBtn(state) {
@@ -1041,16 +1042,26 @@ function topicKeyDB(topicNum) {
   return String(topicNum).replace(/^G(\d+)$/i, (_, n) => 'G' + Number(n));
 }
 
+function shuffleArray(items) {
+  const a = items.slice();
+  for (let i=a.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+const pendingAuditIds = new Set([925,1054,1064,1069,1072,1073,1079,1080,1085,1088,1089,1092,1095,1097,1102,1476,1489,1565,1574,1585,1593]);
+function eligibleQuestion(q) { return !pendingAuditIds.has(Number(q.id)); }
 /* ─── SUPABASE SYNC ─────────────────────────────────── */
+let syncing = false;
 async function syncAll() {
+  if (syncing) return;
   if (!supabaseReady) return;
+  syncing = true;
   setSyncBtn('spin');
   try {
     const [
-      {data: statuses},
-      {data: sessions},
-      {data: tests},
-      {data: planSessions},
+      {data: statuses, error: statusesError},
+      {data: sessions, error: sessionsError},
+      {data: tests, error: testsError},
+      {data: planSessions, error: planSessionsError},
     ] = await Promise.all([
       db.from('topic_status').select('*'),
       db.from('sessions').select('*'),
@@ -1058,12 +1069,14 @@ async function syncAll() {
       db.from('plan_sessions').select('*').order('date', {ascending:true}).order('id', {ascending:true}),
     ]);
 
+    for (const error of [statusesError,sessionsError,testsError,planSessionsError]) if (error) throw error;
     // Paginar questions de 1000 en 1000
     let questions = [];
     let qOffset = 0;
     while (true) {
       const {data: batch, error} = await db.from('questions').select('*').order('tema', {ascending:true}).order('id', {ascending:true}).range(qOffset, qOffset + 999);
-      if (error || !batch || batch.length === 0) break;
+      if (error) throw error;
+      if (!batch || batch.length === 0) break;
       questions = questions.concat(batch);
       if (batch.length < 1000) break;
       qOffset += 1000;
@@ -1073,8 +1086,9 @@ async function syncAll() {
     let practiceAnswers = [];
     let pagiOffset = 0;
     while (true) {
-      const {data: batch, error} = await db.from('practice_answers').select('*').range(pagiOffset, pagiOffset + 999);
-      if (error || !batch || batch.length === 0) break;
+      const {data: batch, error} = await db.from('practice_answers').select('*').order('id',{ascending:true}).range(pagiOffset, pagiOffset + 999);
+      if (error) throw error;
+      if (!batch || batch.length === 0) break;
       practiceAnswers = practiceAnswers.concat(batch);
       if (batch.length < 1000) break;
       pagiOffset += 1000;
@@ -1119,11 +1133,12 @@ async function syncAll() {
     // Mapa rápido question_id -> parte para enrutar respuestas correctamente
     const qParteMap = {};
     (state.questions || []).forEach(q => { qParteMap[q.id] = q.parte || 'general'; });
-    state.practiceAnswers.forEach(a => {
+    state.practiceAnswers.slice().sort((a,b) => Date.parse(a.answered_at)-Date.parse(b.answered_at) || Number(a.id)-Number(b.id)).forEach(a => {
       const fuente = a.fuente || 'bateria_ivap';
       if (fuente === 'bateria_ivap') {
         if (!pracState.answers[a.question_id]) pracState.answers[a.question_id] = {correct:0, total:0};
         pracState.answers[a.question_id].total++;
+          pracState.answers[a.question_id].lastCorrect = a.correct === true;
         if (a.correct) pracState.answers[a.question_id].correct++;
       } else {
         // fuente='apuntes' (o legado 'especifica'): usar parte de la pregunta para enrutar
@@ -1131,10 +1146,12 @@ async function syncAll() {
         if (parte === 'especifica') {
           if (!especificaState.answers[a.question_id]) especificaState.answers[a.question_id] = {correct:0, total:0};
           especificaState.answers[a.question_id].total++;
+          especificaState.answers[a.question_id].lastCorrect = a.correct === true;
           if (a.correct) especificaState.answers[a.question_id].correct++;
         } else {
           if (!apuntesState.answers[a.question_id]) apuntesState.answers[a.question_id] = {correct:0, total:0};
           apuntesState.answers[a.question_id].total++;
+          apuntesState.answers[a.question_id].lastCorrect = a.correct === true;
           if (a.correct) apuntesState.answers[a.question_id].correct++;
         }
       }
@@ -1148,18 +1165,17 @@ async function syncAll() {
   } catch(e) {
     console.warn('syncAll error:', e);
     setSyncBtn('err');
-  }
+    alert('No se pudo completar la sincronización. Se conservan los datos anteriores.');
+  } finally { syncing = false; }
 }
 
 async function saveTopicStatus(topicNum, status) {
-  if (!supabaseReady) return;
+  if (!supabaseReady) { alert('Sin conexión: estado no guardado.'); return false; }
   try {
-    if (status) {
-      await db.from('topic_status').upsert({topic_num: topicKeyDB(topicNum), status, updated_at: new Date().toISOString()});
-    } else {
-      await db.from('topic_status').delete().eq('topic_num', topicKeyDB(topicNum));
-    }
-  } catch(e) { console.warn('Sync error:', e); }
+    const result = status ? await db.from('topic_status').upsert({topic_num:topicKeyDB(topicNum),status,updated_at:new Date().toISOString()}) : await db.from('topic_status').delete().eq('topic_num',topicKeyDB(topicNum));
+    if (result.error) throw result.error;
+    return true;
+  } catch(e) { console.warn(e); alert('No se pudo guardar el estado del tema.'); return false; }
 }
 
 async function saveSession(key, status) {
@@ -1579,11 +1595,11 @@ function renderTemasInto(listId, isGeneral) {
   if (!list) return;
   const allTemas = isGeneral ? TEMAS_GENERAL : TEMAS;
   const items = temasFilter === 'weak'
-    ? allTemas.filter(t => !state.topicStatus[t.t] || state.topicStatus[t.t]==='weak')
-    : allTemas;
+    ? allTemas.filter(t => state.topicStatus[t.t]==='weak')
+    : temasFilter === 'unmarked' ? allTemas.filter(t => !state.topicStatus[t.t]) : allTemas;
 
   if (!items.length) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><div class="empty-text">¡No hay temas flojos!</div></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><div class="empty-text">No hay temas con este filtro.</div></div>';
     return;
   }
 
@@ -1618,8 +1634,10 @@ function renderTemas() {
 }
 
 document.getElementById('filterAll').addEventListener('click', () => { temasFilter='all'; renderTemas(); });
+document.getElementById('filterUnmarked').addEventListener('click', () => { temasFilter='unmarked'; renderTemas(); });
 document.getElementById('filterWeak').addEventListener('click', () => { temasFilter='weak'; renderTemas(); });
 document.getElementById('filterAllGen').addEventListener('click', () => { temasFilter='all'; renderTemas(); });
+document.getElementById('filterUnmarkedGen').addEventListener('click', () => { temasFilter='unmarked'; renderTemas(); });
 document.getElementById('filterWeakGen').addEventListener('click', () => { temasFilter='weak'; renderTemas(); });
 
 function openTopicModal(t, isGeneral) {
@@ -1638,9 +1656,9 @@ function closeTopicModal(e) {
 }
 async function setTopicStatus(status) {
   if (selectedTopic !== null) {
+    if (!await saveTopicStatus(selectedTopic, status)) return;
     if (status) state.topicStatus[selectedTopic] = status;
     else delete state.topicStatus[selectedTopic];
-    await saveTopicStatus(selectedTopic, status);
     renderTemas();
     renderResumen();
     if (document.getElementById('ttab-fases') && document.getElementById('ttab-fases').style.display !== 'none' && document.getElementById('view-temas').classList.contains('active')) renderFases();
@@ -1931,13 +1949,13 @@ function renderResumen() {
   document.getElementById('statControlados').textContent=controlados;
   document.getElementById('statRepaso').textContent=repaso;
   document.getElementById('statFlojos').textContent=flojos;
-  document.getElementById('barEspecifica').style.width=Math.round(doneEsp/58*100)+'%';
-  document.getElementById('pctEspecifica').textContent=Math.round(doneEsp/58*100)+'%';
+  document.getElementById('barEspecifica').style.width=Math.round(doneEsp/TEMAS.length*100)+'%';
+  document.getElementById('pctEspecifica').textContent=Math.round(doneEsp/TEMAS.length*100)+'%';
 
   // General progress
-  const doneGen = TEMAS_GENERAL.filter(t => state.topicStatus[t.t]).length;
-  document.getElementById('barGeneral').style.width=Math.round(doneGen/26*100)+'%';
-  document.getElementById('pctGeneral').textContent=Math.round(doneGen/26*100)+'%';
+  const doneGen = TEMAS_GENERAL.filter(t => t.t !== "G17" && state.topicStatus[t.t]).length;
+  document.getElementById('barGeneral').style.width=Math.round(doneGen/TEMAS_GENERAL.filter(t=>t.t!=="G17").length*100)+'%';
+  document.getElementById('pctGeneral').textContent=Math.round(doneGen/TEMAS_GENERAL.filter(t=>t.t!=="G17").length*100)+'%';
 
   // Phase
   const phIdx = currentPhase();
@@ -2016,7 +2034,7 @@ function renderPracResultsTable(fuente) {
   const months = [...new Set(answers.map(a => a.answered_at.slice(0,7)))].sort();
 
   // Temas según fuente
-  const temas = Array.from({length: 27}, (_,i) => i+1); // T01-T27 para general
+  const temas = [...new Set(answers.map(a => Number(a.tema)))].filter(Number.isFinite).sort((a,b)=>a-b);
 
   // Calcular stats por tema y mes
   const stats = {}; // tema → mes → {correct, total}
@@ -2328,7 +2346,7 @@ function renderPracSetup() {
 }
 
 function renderApuntesSetup() {
-  const temas = [...new Set((state.questions || []).filter(q => q.parte === 'general' && q.fuente === 'apuntes').map(q => q.tema))].sort((a,b)=>a-b);
+  const temas = [...new Set((state.questions || []).filter(q => q.parte === 'general' && q.fuente === 'apuntes' && q.tema !== 17 && eligibleQuestion(q)).map(q => q.tema))].sort((a,b)=>a-b);
   buildTemaDropdown('apuntes', temas, t => `G${String(t).padStart(2,'0')} — ${generalNombre(t)}`, renderApuntesStats);
   renderApuntesStats();
 }
@@ -2338,8 +2356,8 @@ function renderApuntesStats() {
   if (!el) return;
   const pool = buildApuntesPool();
   const answered = pool.filter(q => apuntesState.answers[q.id]);
-  const pct = answered.length ? Math.round(answered.filter(q => apuntesState.answers[q.id]?.correct).length / answered.length * 100) : null;
-  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto (${answered.length} respondidas)` : ''}`;
+  const pct = answered.length ? Math.round(answered.filter(q => apuntesState.answers[q.id]?.lastCorrect).length / answered.length * 100) : null;
+  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto último intento (${answered.length} respondidas)` : ''}`;
 }
 
 const apuntesState = { pool: [], idx: 0, correct: 0, total: 0, answered: false, currentQ: null, answers: {} };
@@ -2350,7 +2368,7 @@ function buildApuntesPool() {
   const difVal = document.getElementById('apuntesDifSelect')?.value || 'all';
   const order = document.getElementById('apuntesOrderSelect')?.value || 'random';
 
-  let pool = qs.filter(q => q.parte === 'general' && q.fuente === 'apuntes');
+  let pool = qs.filter(q => q.parte === 'general' && q.fuente === 'apuntes' && q.tema !== 17 && eligibleQuestion(q));
   if (temasSel.size > 0) pool = pool.filter(q => temasSel.has(q.tema));
   if (difVal !== 'all') pool = pool.filter(q => q.dificultad === difVal);
 
@@ -2368,7 +2386,7 @@ function buildApuntesPool() {
       .sort((a,b) => a.n - b.n || a.r - b.r)
       .map(x => x.q);
   } else {
-    pool = pool.slice().sort(() => Math.random() - 0.5);
+    pool = shuffleArray(pool);
   }
   return pool;
 }
@@ -2443,14 +2461,16 @@ function answerApuntes(btn, correctIdxs) {
   const id = q.id;
   if (!apuntesState.answers[id]) apuntesState.answers[id] = { correct: 0, total: 0 };
   apuntesState.answers[id].total++;
+  apuntesState.answers[id].lastCorrect = isCorrect;
   if (isCorrect) apuntesState.answers[id].correct++;
 
   state.practiceAnswers.push({ question_id: id, fuente: 'apuntes', tema: q.tema, correct: isCorrect, answered_at: new Date().toISOString() });
   if (document.getElementById('pracResultsTable')) renderPracResultsTable(currentResTab || 'bateria_ivap');
 
+  if (!supabaseReady) alert('Sin conexión: respuesta no guardada en Supabase.');
   if (supabaseReady) {
     db.from('practice_answers').insert({ question_id: id, fuente: 'apuntes', tema: q.tema, correct: isCorrect })
-      .then(({error}) => { if (error) console.warn('Error guardando respuesta:', error); });
+      .then(({error}) => { if (error) { console.warn('Error guardando respuesta:', error); setSyncBtn('err'); alert('Respuesta no confirmada en Supabase. El resultado local puede diferir del historial guardado.'); } });
   }
 
   const fb = document.getElementById('apuntesFeedback');
@@ -2506,12 +2526,12 @@ function renderEspStats() {
   if (!el) return;
   const pool = buildEspPool();
   const answered = pool.filter(q => especificaState.answers[q.id]);
-  const pct = answered.length ? Math.round(answered.filter(q => especificaState.answers[q.id]?.correct).length / answered.length * 100) : null;
-  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto (${answered.length} respondidas)` : ''}`;
+  const pct = answered.length ? Math.round(answered.filter(q => especificaState.answers[q.id]?.lastCorrect).length / answered.length * 100) : null;
+  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto último intento (${answered.length} respondidas)` : ''}`;
 }
 
 function buildEspPool() {
-  const qs = (state.questions || []).filter(q => q.parte === 'especifica');
+  const qs = (state.questions || []).filter(q => q.parte === 'especifica' && eligibleQuestion(q));
   const temasSel = temaSelections.esp;
   const dif = document.getElementById('espDifSelect')?.value || 'all';
   const order = document.getElementById('espOrderSelect')?.value || 'random';
@@ -2530,7 +2550,7 @@ function buildEspPool() {
       .sort((a,b) => a.n - b.n || a.r - b.r)
       .map(x => x.q);
   } else {
-    pool = pool.slice().sort(() => Math.random() - 0.5);
+    pool = shuffleArray(pool);
   }
   return pool;
 }
@@ -2566,7 +2586,7 @@ function showEspQuestion() {
 
   const shuffle = document.getElementById('espShuffleOpts')?.checked ?? true;
   let opts = (q.opciones || []).map((o, i) => ({ text: o, orig: i }));
-  if (shuffle && !hasOptionReferences(q.opciones || [])) opts = opts.sort(() => Math.random() - 0.5);
+  if (shuffle && !hasOptionReferences(q.opciones || [])) opts = shuffleArray(opts);
 
   const correctas = Array.isArray(q.correctas) ? q.correctas : [q.correctas];
   // correctas are full text strings for específica
@@ -2606,15 +2626,18 @@ function answerEsp(btn, correctIdxs, opts) {
   const id = q.id;
   if (!especificaState.answers[id]) especificaState.answers[id] = { correct: 0, total: 0 };
   especificaState.answers[id].total++;
+  especificaState.answers[id].lastCorrect = isCorrect;
   if (isCorrect) especificaState.answers[id].correct++;
 
   state.practiceAnswers.push({ question_id: id, fuente: 'apuntes', tema: q.tema, correct: isCorrect, answered_at: new Date().toISOString() });
 
+  if (!supabaseReady) alert('Sin conexión: respuesta no guardada en Supabase.');
   if (supabaseReady) {
     db.from('practice_answers').insert({ question_id: id, fuente: 'apuntes', tema: q.tema, correct: isCorrect })
-      .then(({error}) => { if (error) console.warn('Error guardando respuesta:', error); });
+      .then(({error}) => { if (error) { console.warn('Error guardando respuesta:', error); setSyncBtn('err'); alert('Respuesta no confirmada en Supabase. El resultado local puede diferir del historial guardado.'); } });
   }
 
+  if (document.getElementById('pracResultsTable')) renderPracResultsTable(currentResTab || 'bateria_ivap');
   const fb = document.getElementById('espFeedback');
   fb.style.display = '';
   const correctText = opts.filter((_,i) => correctIdxs.includes(i)).map(o => o.text).join(' / ');
@@ -2689,8 +2712,8 @@ function renderPracStats() {
   if (!el) return;
   const pool = buildPool();
   const answered = pool.filter(q => pracState.answers[q.id]);
-  const pct = answered.length ? Math.round(answered.filter(q => pracState.answers[q.id]?.correct).length / answered.length * 100) : null;
-  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto (${answered.length} respondidas)` : ''}`;
+  const pct = answered.length ? Math.round(answered.filter(q => pracState.answers[q.id]?.lastCorrect).length / answered.length * 100) : null;
+  el.textContent = `${pool.length} preguntas${pct !== null ? ` · ${pct}% acierto último intento (${answered.length} respondidas)` : ''}`;
 }
 
 function buildPool() {
@@ -2720,7 +2743,7 @@ function buildPool() {
       .map(x => x.q);
   } else {
     // random
-    pool = pool.slice().sort(() => Math.random() - 0.5);
+    pool = shuffleArray(pool);
   }
   return pool;
 }
@@ -2799,6 +2822,7 @@ function answerPrac(btn, correctIdxs) {
   const id = q.id;
   if (!pracState.answers[id]) pracState.answers[id] = { correct: 0, total: 0 };
   pracState.answers[id].total++;
+  pracState.answers[id].lastCorrect = isCorrect;
   if (isCorrect) pracState.answers[id].correct++;
   // Actualizar state local para refrescar la tabla en Resumen sin esperar a Supabase
   const newAnswer = {
@@ -2812,13 +2836,14 @@ function answerPrac(btn, correctIdxs) {
   if (document.getElementById('pracResultsTable')) renderPracResultsTable(currentResTab || 'bateria_ivap');
 
   // Persistir en Supabase (fire & forget)
+  if (!supabaseReady) alert('Sin conexión: respuesta no guardada en Supabase.');
   if (supabaseReady) {
     db.from('practice_answers').insert({
       question_id: id,
       fuente: q.fuente || 'bateria_ivap',
       tema: q.tema,
       correct: isCorrect,
-    }).then(({error}) => { if (error) console.warn('Error guardando respuesta:', error); });
+    }).then(({error}) => { if (error) { console.warn('Error guardando respuesta:', error); setSyncBtn('err'); alert('Respuesta no confirmada en Supabase. El resultado local puede diferir del historial guardado.'); } });
   }
 
   // feedback
