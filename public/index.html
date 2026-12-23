@@ -445,7 +445,7 @@
   <div class="header">
     <div class="header-title">
       <div class="header-logo">O</div>
-      Opos Tracker <span class="app-version">v2.4</span>
+      Opos Tracker <span class="app-version">v2.4.1</span>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="Cambiar tema">☀</button>
@@ -2083,7 +2083,7 @@ function renderM3(){
   const el=document.getElementById('m3Results'); if(!el)return;
   const g=m3Part==='general';
   const rows=m3Rows(g).map(r=>({...r,recentPct:r.scores[3],adjusted:r.scores[2]}));
-  const fmt=v=>v==null?'—':v.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const fmt=v=>v==null?'—':v.toLocaleString('es-ES',{minimumFractionDigits:0,maximumFractionDigits:0});
   const pct=v=>v==null?'—':fmt(v)+'%';
   const rank={weak:0,review:1,ok:2};
   const valid=s=>Object.prototype.hasOwnProperty.call(rank,s);
@@ -2096,7 +2096,7 @@ function renderM3(){
     const arrow=known?(rank[r.next]>rank[r.old]?'↑':rank[r.next]<rank[r.old]?'↓':'='):'—';
     const color=known?r.next:'';
     const tooltip=known?`${r.next} · respecto al estado guardado (${r.old})`:'Sin referencia o puntuación disponible';
-    const domain=r.score==null?'—':`${fmt(r.score)} (${arrow})`;
+    const domain=r.score==null?'—':`${fmt(r.score)}${arrow==='↑'||arrow==='↓'?' ('+arrow+')':''}`;
     const bar=r.score==null?'':`<div class="m3-bar" role="progressbar" aria-label="Dominio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.score.toFixed(2)}"><div class="m3-fill" style="width:${Math.max(0,Math.min(100,r.score))}%"></div></div>`;
     const labels=['Tracker · último','Minis. · aciertos','Minis. · acierto ajustado','Tracker · reciente'];
     const counts=[r.last.length,r.mini.length,r.conf.length,r.recent.length];
